@@ -10,11 +10,13 @@ from visualization_msgs.msg import Marker, MarkerArray
 # Define your array of waypoints here: (x, y, orientation_in_degrees)
 waypoints = [
     (-0.825, 0.2, 0.0),
+    (2.6, 1.9, 0.0),
+    (0.875, -0.425, 0.0),
+    (0.225, 2.65, 0.0),
+
 ]
 
 current_wp_index = 0
-retry_count = 0
-max_retries = 2
 markerArray = MarkerArray()
 
 def set_current_waypoint():
@@ -77,54 +79,35 @@ def set_current_waypoint():
     rospy.loginfo(f"STATUS UPDATE: Robot is now moving to Waypoint {current_wp_index + 1}...")
 
 def status_callback(msg):
-    global current_wp_index, retry_count
+    global current_wp_index
 
     status = msg.status.status
 
     # Status 3 means the goal was reached successfully
     if status == 3:
         rospy.loginfo(f'STATUS UPDATE: Waypoint {current_wp_index + 1} reached successfully.')
-        retry_count = 0
         current_wp_index += 1
 
         if current_wp_index < len(waypoints):
-            rospy.loginfo("STATUS UPDATE: Preparing for the next waypoint in 3 seconds...")
-            rospy.sleep(3.0)
+            rospy.loginfo("STATUS UPDATE: Preparing for the next waypoint in 2 seconds...")
+            rospy.sleep(2.0)
             set_current_waypoint()
         else:
             set_current_waypoint() # This will trigger the "Navigation complete" block
 
     # Handle failure states
-    elif status == 4 or status == 5:
-        if retry_count < max_retries:
-            retry_count += 1
-            rospy.logwarn(f'STATUS UPDATE: Retrying waypoint {current_wp_index + 1} (attempt {retry_count}/{max_retries})')
-            rospy.sleep(3.0)
-            set_current_waypoint()
-        else:
-            rospy.logwarn(f'STATUS UPDATE: Skipping waypoint {current_wp_index + 1} after max retries.')
-            retry_count = 0
-            current_wp_index += 1
-
-            if current_wp_index < len(waypoints):
-                rospy.loginfo("STATUS UPDATE: Preparing for the next waypoint in 3 seconds...")
-                rospy.sleep(3.0)
-                set_current_waypoint()
-            else:
-                set_current_waypoint()
+    elif status == 4:
+        rospy.logwarn(f'STATUS UPDATE: Waypoint {current_wp_index + 1} was aborted by move_base. Stopping sequence.')
+    elif status == 5:
+        rospy.logwarn(f'STATUS UPDATE: Waypoint {current_wp_index + 1} was rejected by move_base. Stopping sequence.')
     elif status == 9:
-        rospy.logwarn('STATUS UPDATE: Localization lost. Stopping navigation.')
+        rospy.logwarn(f'STATUS UPDATE: Waypoint {current_wp_index + 1} was lost. Stopping sequence.')
 
 if __name__ == '__main__':
     rospy.init_node('key_start_waypoint_nav', anonymous=True)
 
     map_frame = rospy.get_param('~map_frame', 'jetauto_1/map')
     move_base_result = rospy.get_param('~move_base_result', '/jetauto_1/move_base/result')
-
-    rospy.set_param('/move_base/DWAPlannerROS/max_vel_x', 0.05)
-    rospy.set_param('/move_base/DWAPlannerROS/max_vel_theta', 0.05)
-    rospy.set_param('/move_base/DWAPlannerROS/acc_lim_x', 0.05)
-    rospy.set_param('/move_base/DWAPlannerROS/acc_lim_theta', 0.05)
 
     goal_pub = rospy.Publisher('/jetauto_1/move_base_simple/goal', PoseStamped, queue_size=1)
     mark_pub = rospy.Publisher('jetauto_1/path_point', MarkerArray, queue_size=100)
